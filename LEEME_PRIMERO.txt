@@ -1,0 +1,15 @@
+AUTOMATIZACION DE TRAFICO DEPURADO BSCS IX DE SVA
+
+Estado inicial: implementada y bloqueada para conexiones reales hasta completar .env,
+los archivos secretos, la huella SSH y el remitente autorizado.
+
+1. Lea README.md.
+2. Ejecute scripts\instalar.ps1 en Windows con Python 3.12.
+3. Copie .env.example a .env y complete ODSCBIO y correo.
+4. Cree manualmente los tres archivos indicados en secrets\LEEME.txt.
+5. Ejecute las pruebas y los diagnosticos antes de habilitar MAIL_ENABLED.
+6. Programe scripts\lanzar_programado.ps1 para ejecutarse diariamente. El programa solo
+   consulta y envia los viernes y durante los ultimos siete dias del mes.
+
+Nunca coloque contrasenas en .env, codigo, comandos, capturas o correos.
+

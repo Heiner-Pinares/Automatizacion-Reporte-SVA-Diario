@@ -1,0 +1,7 @@
+oracledb>=3,<4
+openpyxl>=3.1,<4
+python-dotenv>=1,<2
+paramiko>=3.5,<5
+email-validator>=2.2,<3
+tzdata>=2025.1
+

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "automatizacion-trafico-depurado-sva"
+version = "2.0.0"
+description = "Reporte auditable semanal de trafico depurado BSCS IX de SVA desde ODSCBIO"
+requires-python = ">=3.11"
+dependencies = [
+  "oracledb>=3,<4",
+  "openpyxl>=3.1,<4",
+  "python-dotenv>=1,<2",
+  "paramiko>=3.5,<5",
+  "email-validator>=2.2,<3",
+  "tzdata>=2025.1",
+]
+
+[project.scripts]
+sva-report = "sva_report.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+sva_report = ["sql/*.sql"]
+
