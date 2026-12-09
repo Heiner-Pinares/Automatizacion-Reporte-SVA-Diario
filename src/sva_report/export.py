@@ -3,8 +3,11 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 from hashlib import sha256
+from io import TextIOWrapper
 from pathlib import Path
 from typing import Iterable, Sequence, Any
+from zipfile import ZIP_DEFLATED, ZipFile
+import csv
 
 from .errors import ConfigurationError
 
@@ -30,6 +33,64 @@ def _excel_value(column: str, value: Any) -> Any:
     if isinstance(value, (Decimal, int, float, date)):
         return value
     return _safe_text(str(value))
+
+
+def _csv_value(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, datetime):
+        value = value.replace(tzinfo=None) if value.tzinfo is not None else value
+        return value.isoformat(sep=" ")
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    return _safe_text(str(value))
+
+
+def create_report_zip_csv(
+    path: Path,
+    columns: Sequence[str],
+    rows: Iterable[Sequence[Any]],
+    *,
+    row_count: int,
+) -> dict[str, Any]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    inner_name = path.with_suffix(".csv").name
+    written = 0
+    with ZipFile(temporary, "w", compression=ZIP_DEFLATED, compresslevel=9, allowZip64=True) as archive:
+        with archive.open(inner_name, "w", force_zip64=True) as binary:
+            with TextIOWrapper(binary, encoding="utf-8-sig", newline="") as text:
+                writer = csv.writer(text, lineterminator="\r\n")
+                writer.writerow(columns)
+                for source_row in rows:
+                    if len(source_row) != len(columns):
+                        raise ConfigurationError("FILA_CON_NUMERO_DE_COLUMNAS_INVALIDO")
+                    writer.writerow([_csv_value(value) for value in source_row])
+                    written += 1
+    if written != row_count:
+        temporary.unlink(missing_ok=True)
+        raise ConfigurationError("VALIDACION_CSV_FALLIDA: recuento inconsistente")
+    temporary.replace(path)
+
+    with ZipFile(path, "r") as archive:
+        if archive.namelist() != [inner_name]:
+            raise ConfigurationError("VALIDACION_ZIP_FALLIDA: contenido inesperado")
+        with archive.open(inner_name) as binary:
+            header = TextIOWrapper(binary, encoding="utf-8-sig", newline="").readline().rstrip("\r\n")
+        expected_header = next(csv.reader([header]))
+        if expected_header != list(columns):
+            raise ConfigurationError("VALIDACION_CSV_FALLIDA: columnas inconsistentes")
+
+    return {
+        "file": path.name,
+        "inner_file": inner_name,
+        "sha256": sha256(path.read_bytes()).hexdigest(),
+        "bytes": path.stat().st_size,
+        "rows": row_count,
+        "format": "zip-csv",
+    }
 
 
 def create_report_xlsx(

@@ -7,6 +7,9 @@ from tempfile import TemporaryDirectory
 from contextlib import closing
 from email import policy
 from email.parser import BytesParser
+from io import TextIOWrapper
+from zipfile import ZipFile
+import csv
 import json
 import os
 import sqlite3
@@ -257,9 +260,7 @@ class MailTests(unittest.TestCase):
 
 
 class PipelineTests(unittest.TestCase):
-    def test_report_excel_evidence_and_manifest(self):
-        from openpyxl import load_workbook
-
+    def test_report_zip_csv_evidence_and_manifest(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
             settings = settings_for(root)
@@ -273,14 +274,14 @@ class PipelineTests(unittest.TestCase):
                 )
                 self.assertEqual(manifest["row_count"], 2)
                 self.assertEqual(manifest["query_binds"], {"period_start": "202606"})
-                book = load_workbook(directory / manifest["excel"]["file"], read_only=True)
-                try:
-                    self.assertEqual(book.sheetnames, ["Resumen", "Resultado"])
-                    rows = list(book["Resultado"].iter_rows(values_only=True))
-                    self.assertEqual(rows[1][1], "0990000001")
-                    self.assertEqual(rows[2][4], "'=RIESGO")
-                finally:
-                    book.close()
+                archive_path = directory / manifest["archive"]["file"]
+                with ZipFile(archive_path) as archive:
+                    self.assertEqual(archive.namelist(), [manifest["archive"]["inner_file"]])
+                    with archive.open(manifest["archive"]["inner_file"]) as binary:
+                        rows = list(csv.reader(TextIOWrapper(binary, encoding="utf-8-sig", newline="")))
+                self.assertEqual(rows[1][1], "0990000001")
+                self.assertEqual(rows[2][4], "'=RIESGO")
+                self.assertEqual(manifest["archive"]["format"], "zip-csv")
                 with closing(sqlite3.connect(directory / "evidencia.sqlite")) as database:
                     self.assertEqual(database.execute("SELECT COUNT(*) FROM report_rows").fetchone()[0], 2)
                 self.assertTrue(run_id.startswith("20"))
@@ -302,6 +303,9 @@ class PipelineTests(unittest.TestCase):
                 self.assertEqual(str(message["To"]), "c27826@claro.com.pe")
                 self.assertEqual(str(message["Cc"]), "copia@claro.com.pe")
                 self.assertIsNone(message["Bcc"])
+                attachments = list(message.iter_attachments())
+                self.assertEqual(len(attachments), 1)
+                self.assertEqual(attachments[0].get_content_type(), "application/zip")
                 html = next(
                     part.get_content()
                     for part in message.walk()

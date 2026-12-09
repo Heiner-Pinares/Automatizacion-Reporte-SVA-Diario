@@ -28,7 +28,7 @@ def parser() -> argparse.ArgumentParser:
     periods = sub.add_parser("periods", help="mostrar la ventana móvil de siete meses")
     periods.add_argument("--as-of", type=_date, required=True)
     sub.add_parser("diagnose-db", help="probar ODSCBIO sin ejecutar el reporte")
-    run = sub.add_parser("run", help="consultar ODSCBIO y generar Excel; no envia correo")
+    run = sub.add_parser("run", help="consultar ODSCBIO y generar ZIP/CSV; no envía correo")
     run.add_argument("--as-of", type=_date)
     send = sub.add_parser("send", help="enviar una corrida ya generada")
     send.add_argument("--run-id", required=True)

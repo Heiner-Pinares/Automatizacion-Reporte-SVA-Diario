@@ -16,7 +16,7 @@ from .audit import AuditStore
 from .config import Settings
 from .database import connect, iter_report_rows, report_sql
 from .errors import AutomationError, DuplicateOperationError, SecurityError
-from .export import create_report_xlsx
+from .export import create_report_zip_csv
 from .mail import MailResult, PreparedMail, SSHSendmailAdapter, prepare_email
 from .model import decode_row, encode_row
 from .periods import PeriodWindow, cut_reference, schedule_reason, seven_month_window
@@ -94,7 +94,7 @@ def generate_report(
     directory.mkdir(parents=True, exist_ok=False)
     audit.register_run(run_id, directory, window.start, window.end)
     evidence_path = directory / "evidencia.sqlite"
-    excel_path = directory / f"trafico_depurado_bscs_ix_sva_{window.start}_{window.end}.xlsx"
+    archive_path = directory / f"trafico_depurado_bscs_ix_sva_{window.start}_{window.end}.zip"
     manifest_path = directory / "manifest.json"
     query_hash = sha256(report_sql().encode("utf-8")).hexdigest()
     manifest = {
@@ -148,22 +148,18 @@ def generate_report(
         database.close()
         database = None
 
-        excel = create_report_xlsx(
-            excel_path,
+        archive = create_report_zip_csv(
+            archive_path,
             columns,
             _rows_from_evidence(evidence_path),
-            period_start=window.start,
-            period_end=window.end,
-            generated_at=now,
             row_count=count,
-            query_sha256=query_hash,
         )
         state = "COMPLETE" if count else "NO_DATA"
         manifest.update(
             state=state,
             row_count=count,
             columns=columns,
-            excel=excel,
+            archive=archive,
             evidence={
                 "file": evidence_path.name,
                 "sha256": _file_hash(evidence_path),
@@ -227,6 +223,7 @@ def _mail_key(settings: Settings, manifest: dict) -> str:
             recipient_fingerprint,
             mode,
             settings.report_version,
+            "zip-csv-v1",
         ]
     )
 
@@ -256,7 +253,7 @@ def send_report(
     directory, manifest = load_manifest(audit, run_id)
     if manifest.get("state") not in {"COMPLETE", "NO_DATA"}:
         raise AutomationError("CORRIDA_NO_ENVIABLE")
-    excel_path = _verify_artifact(directory, manifest["excel"])
+    attachment_path = _verify_artifact(directory, manifest["archive"])
     _verify_artifact(directory, manifest["evidence"])
     start_label = _period_label(manifest["period_start"])
     end_label = _period_label(manifest["period_end"])
@@ -277,7 +274,7 @@ def send_report(
         f"Fecha de actualización: {reference_day:%d/%m/%Y}\n"
         f"Periodo: {start_label} a {end_label}\n"
         f"Total de registros: {row_count}\n\n"
-        "El detalle completo se encuentra en el archivo Excel adjunto.\n\n"
+        "El archivo ZIP adjunto contiene el reporte completo en formato CSV, compatible con Excel.\n\n"
         "Saludos,\n"
         "Automatización Tráfico Depurado SVA\n\n"
         f"Referencia de ejecución: {run_id}"
@@ -324,7 +321,7 @@ def send_report(
                 </table>
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#fff7ed;border-left:4px solid #f59e0b;">
                   <tr>
-                    <td style="padding:12px 14px;font-size:13px;line-height:20px;color:#7c2d12;">El detalle completo se encuentra en el archivo Excel adjunto.</td>
+                    <td style="padding:12px 14px;font-size:13px;line-height:20px;color:#7c2d12;">El archivo ZIP adjunto contiene un CSV completo compatible con Excel.</td>
                   </tr>
                 </table>
                 <p style="margin:24px 0 0 0;font-size:14px;line-height:22px;">Saludos,<br><strong>Automatización Tráfico Depurado SVA</strong></p>
@@ -347,7 +344,7 @@ def send_report(
         subject=subject,
         text_body=body,
         html_body=html_body,
-        attachment=excel_path,
+        attachment=attachment_path,
     )
     idempotency_key = _mail_key(settings, manifest)
     audit.reserve_mail(

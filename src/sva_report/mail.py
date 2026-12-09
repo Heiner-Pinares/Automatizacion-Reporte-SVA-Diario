@@ -143,12 +143,18 @@ def prepare_email(
 
     if attachment is not None:
         resolved = attachment.resolve(strict=True)
-        if not resolved.is_file() or resolved.suffix.lower() != ".xlsx":
-            raise ConfigurationError("ADJUNTO_INVALIDO: solo se admite XLSX")
+        if not resolved.is_file() or resolved.suffix.lower() not in {".xlsx", ".zip"}:
+            raise ConfigurationError("ADJUNTO_INVALIDO: solo se admite XLSX o ZIP")
+        if resolved.suffix.lower() == ".xlsx":
+            maintype = "application"
+            subtype = "vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        else:
+            maintype = "application"
+            subtype = "zip"
         message.add_attachment(
             resolved.read_bytes(),
-            maintype="application",
-            subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            maintype=maintype,
+            subtype=subtype,
             filename=resolved.name,
         )
 

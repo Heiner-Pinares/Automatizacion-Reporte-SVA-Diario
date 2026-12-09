@@ -1,4 +1,4 @@
 """Automatización semanal del tráfico depurado de BSCS IX de SVA."""
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
